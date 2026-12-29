@@ -23,48 +23,33 @@ public class RepeatedSubstringPattern {
     // ==== leetcode:begin ====
     public boolean repeatedSubstringPattern(String s) {
         if (s.length() < 2) return false;
-        int[] repeatedString = new int[s.length()];
-
-        int compareIndex = 0;
+        int[] lps = new int[s.length()];
         int length = 0;
-        boolean repeating = false;
-        for (int i = 1; i < s.length(); i++) {
-            if (s.charAt(i) == s.charAt(compareIndex)) {
-                repeating = true;
-                length++;
-                compareIndex++;
-            } else {
-                if (repeating) {
-                    repeating = false;
-                    length = 0;
-                    compareIndex = i-1;
-                }
+        for (int i = 1; i < s.length(); i++){
+            while (length > 0 && s.charAt(i) != s.charAt(length)) {
+                length = lps[length - 1];
             }
-            repeatedString[i] = length;
+
+            if (s.charAt(i) == s.charAt(length)) {
+                length++;
+            }
+            lps[i] = length;
         }
 
-        IO.println(Arrays.toString(repeatedString));
+//        IO.println(Arrays.toString(lps));
 
-        int lengthZero = 0;
-        for (int i = 0; i < repeatedString.length; i++) {
-            if (repeatedString[i] == 0) lengthZero++;
-            else break;
+        String lpsWord = s.substring(0, s.length() - lps[lps.length-1]);
+        if (lps[lps.length-1] == 0) return false;
+//        IO.println(lpsWord);
+        if (lpsWord.isEmpty()) return false;
+        if (s.length() % lpsWord.length() != 0) return false;
+        StringBuilder fullWord = new StringBuilder();
+        for (int i = 0; i < s.length() / lpsWord.length(); i++) {
+            fullWord.append(lpsWord);
         }
+//        IO.println(fullWord.toString());
 
-        String sub = s.substring(0, lengthZero);
-        IO.println(sub);
-
-        if (s.length() % sub.length() != 0) return false;
-
-        int repeatedTime = s.length() / sub.length();
-
-        StringBuilder finalSub = new StringBuilder();
-        for (int i = 0; i < repeatedTime; i++) {
-            finalSub.append(sub);
-        }
-
-
-        return finalSub.toString().equals(s);
+        return s.contentEquals(fullWord);
     }
     // ==== leetcode:end ====
 
