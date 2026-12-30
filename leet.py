@@ -14,6 +14,18 @@ SRC, OUT, BAK = "src", "out/leet", "out/leet-bak"
 BEGIN, END = "// ==== leetcode:begin ====", "// ==== leetcode:end ===="
 CLASS = r"(?:public\s+)?class\s+(\w+)\b"
 METHOD = r"\bpublic\s+([\w.<>\[\],\s]+?)\s+(\w+)\s*\(([^)]*)\)\s*\{"
+LIST_NODE = """public class ListNode {
+    int val;
+    ListNode next;
+
+    ListNode() {}
+    ListNode(int val) { this.val = val; }
+    ListNode(int val, ListNode next) {
+        this.val = val;
+        this.next = next;
+    }
+}
+"""
 
 def fetch(slug):
     q = ("query q($titleSlug:String!){question(titleSlug:$titleSlug){questionFrontendId "
@@ -99,6 +111,11 @@ def param_types(raw):
 def lit(t, v, top=True):
     """JSON value -> Java literal for declared type t."""
     t = t.strip()
+    if t == "ListNode":
+        if v is None:
+            return "null"
+        if isinstance(v, list) and all(type(x) is int for x in v):
+            return "Judge.list(%s)" % ", ".join(map(str, v))
     if t == "String":
         return json.dumps(v)
     if t in ("char", "Character"):
@@ -223,6 +240,8 @@ def cmd_new(arg, force=False):
         for k, i in enumerate(range(0, len(lines) - n + 1, n)):
             args = [lit(types[j], json.loads(lines[i + j])) for j in range(n)]
             call = "%s(%s)" % (name, ", ".join(args))
+            if ret == "ListNode":
+                call = "Judge.values(%s)" % call
             if ret != "void" and k < len(outs):
                 calls.append("j.check(%s, %s);" % (want(outs[k]), call))
             else:
@@ -254,6 +273,9 @@ def cmd_new(arg, force=False):
         q["questionFrontendId"], q["title"], q["difficulty"], slug_of(arg),
         cls, now, cls, cls, ctor, BEGIN, body, END, cls)
 
+    if re.search(r"\bListNode\b", body) and not collides("ListNode", os.listdir(SRC)):
+        with open(os.path.join(SRC, "ListNode.java"), "x") as node:
+            node.write(LIST_NODE)
     open(path, "w").write(out)
     print(path)
 
@@ -330,6 +352,10 @@ def cmd_selftest(_=None):
     assert lit("boolean", True) == "true"
     assert lit("long", 5) == "5L"
     assert lit("List<Integer>", [1, 2]) == "Arrays.asList(1, 2)"
+    assert lit("ListNode", [1, 1, 2]) == "Judge.list(1, 1, 2)"
+    assert lit("ListNode", []) == "Judge.list()"
+    assert lit("ListNode", None) == "null"
+    assert lit("ListNode[]", [[1], []]) == "new ListNode[]{Judge.list(1), Judge.list()}"
     assert lit("TreeNode", [1]).startswith("null /* TODO TreeNode")
 
     assert java_str(True) == "true"
@@ -377,6 +403,23 @@ def cmd_selftest(_=None):
         assert copied.startswith("class Counter {\n    public Counter(int start)")
         assert "throw new UnsupportedOperationException();" in copied
         assert copied.endswith("/** Usage notes. */\n")
+
+    problem.update(title="List Example", exampleTestcases="[1,1,2]\n[]",
+                   content="<strong>Output:</strong> [1,2]\n<strong>Output:</strong> []\n",
+                   codeSnippets=[{"langSlug": "java", "code":
+                                  "class Solution { public ListNode solve(ListNode head) {} }"}])
+    with TemporaryDirectory() as tmp, patch(__name__ + ".SRC", tmp), \
+         patch(__name__ + ".fetch", return_value=problem), patch.object(subprocess, "run"), \
+         redirect_stdout(io.StringIO()) as stdout, redirect_stderr(io.StringIO()):
+        cmd_new("list-example")
+        with open(os.path.join(tmp, "ListNode.java")) as node:
+            assert node.read() == LIST_NODE
+        with open(os.path.join(tmp, "ListExample.java")) as generated:
+            source = generated.read()
+        assert 'j.check("[1,2]", Judge.values(solve(Judge.list(1, 1, 2))));' in source
+        assert 'j.check("[]", Judge.values(solve(Judge.list())));' in source
+        cmd_copy("ListExample")
+        assert "Judge." not in stdout.getvalue()
 
     # end to end: types -> literals -> statement, mirrors cmd_new's inner loop
     assert printer("int", "searchInsert(%s, %s)" % (lit("int[]", [1, 3]), lit("int", 5))) \
